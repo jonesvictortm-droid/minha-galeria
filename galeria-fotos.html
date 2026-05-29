@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Minha Galeria</title>
+
+<!-- PWA: Manifest -->
+<link rel="manifest" href="manifest.json">
+
+<!-- PWA: iOS Safari -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Galeria">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<!-- PWA: Android / Chrome -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f0f0f">
+<meta name="application-name" content="Galeria">
+
+<!-- PWA: Windows -->
+<meta name="msapplication-TileColor" content="#0f0f0f">
+<meta name="msapplication-TileImage" content="icon-192.png">
+
+<!-- SEO / Share -->
+<meta name="description" content="Galeria de fotos pessoal com PIN de segurança">
+<meta property="og:title" content="Minha Galeria">
+<meta property="og:description" content="Galeria de fotos pessoal">
+<meta property="og:image" content="icon-512.png">
+
+<!-- Prevent flash on iOS -->
+<style>html{background:#0f0f0f}</style>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f0f0;
+    --text2: #9a9a9a;
+    --text3: #666;
+    --accent: #8ab4f8;
+    --accent2: #4285f4;
+    --red: #f28b82;
+    --green: #81c995;
+    --yellow: #fdd663;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --nav-h: 64px;
+    --top-h: 60px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Google Sans', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; user-select: none; }
+
+  /* ---- LOCK SCREEN ---- */
+  #lock-screen {
+    position: fixed; inset: 0; background: var(--bg); z-index: 1000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+  }
+  .lock-logo { width: 72px; height: 72px; background: var(--accent2); border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 36px; }
+  .lock-title { font-size: 24px; font-weight: 500; color: var(--text); }
+  .lock-sub { font-size: 14px; color: var(--text2); }
+  .pin-dots { display: flex; gap: 16px; margin: 8px 0; }
+  .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text3); background: transparent; transition: background .15s, border-color .15s; }
+  .pin-dot.filled { background: var(--accent); border-color: var(--accent); }
+  .pin-dot.error { background: var(--red); border-color: var(--red); }
+  .pin-error { color: var(--red); font-size: 13px; height: 18px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+  .key { width: 72px; height: 72px; border-radius: 50%; background: var(--surface2); border: none; color: var(--text); font-size: 22px; font-weight: 400; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background .1s, transform .1s; }
+  .key:active { background: rgba(255,255,255,0.15); transform: scale(0.93); }
+  .key-sub { font-size: 9px; letter-spacing: 1.5px; color: var(--text3); margin-top: 1px; }
+  .key-del { font-size: 20px; }
+  .hint { font-size: 12px; color: var(--text3); margin-top: 8px; }
+
+  /* ---- MAIN APP ---- */
+  #app { display: none; flex-direction: column; height: 100vh; }
+  #app.visible { display: flex; }
+
+  /* TOP BAR */
+  .topbar { height: var(--top-h); display: flex; align-items: center; padding: 0 16px; gap: 12px; position: relative; z-index: 10; }
+  .topbar-search { flex: 1; height: 40px; background: var(--surface2); border-radius: 24px; display: flex; align-items: center; padding: 0 16px; gap: 10px; cursor: pointer; }
+  .topbar-search span { font-size: 15px; color: var(--text2); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg,#4285f4,#34a853); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; flex-shrink: 0; }
+
+  /* CONTENT */
+  .content { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: calc(var(--nav-h) + 12px); }
+  .content::-webkit-scrollbar { display: none; }
+
+  /* TABS */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* PHOTO GRID */
+  .date-group { padding: 0; }
+  .date-label { padding: 12px 16px 6px; font-size: 13px; font-weight: 600; color: var(--text2); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0 0 2px; }
+  .photo-thumb { aspect-ratio: 1; background: var(--surface2); overflow: hidden; position: relative; cursor: pointer; }
+  .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+  .photo-thumb:active img { transform: scale(0.97); }
+  .photo-thumb.wide { grid-column: span 2; }
+  .photo-thumb.tall { grid-row: span 2; aspect-ratio: unset; }
+  .select-circle { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.8); background: transparent; display: none; z-index: 2; }
+  .select-mode .select-circle { display: flex; align-items: center; justify-content: center; }
+  .photo-thumb.selected .select-circle { background: var(--accent2); border-color: var(--accent2); }
+  .photo-thumb.selected .select-circle::after { content: '✓'; font-size: 13px; color: #fff; font-weight: 700; }
+  .photo-thumb.selected img { opacity: 0.7; }
+  .video-badge { position: absolute; bottom: 5px; right: 5px; background: rgba(0,0,0,0.6); border-radius: 4px; padding: 2px 5px; font-size: 11px; color: #fff; }
+  .fav-badge { position: absolute; top: 5px; right: 5px; font-size: 16px; }
+
+  /* BOTTOM NAV */
+  .bottom-nav { height: var(--nav-h); background: var(--surface); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-around; flex-shrink: 0; }
+  .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; padding: 8px 0; }
+  .nav-icon { font-size: 22px; color: var(--text3); transition: color .15s; }
+  .nav-label { font-size: 11px; color: var(--text3); transition: color .15s; }
+  .nav-item.active .nav-icon, .nav-item.active .nav-label { color: var(--accent); }
+
+  /* PHOTO VIEWER */
+  #viewer { position: fixed; inset: 0; background: #000; z-index: 100; display: none; flex-direction: column; }
+  #viewer.open { display: flex; }
+  .viewer-top { display: flex; align-items: center; padding: 12px 8px; gap: 4px; }
+  .viewer-top .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: var(--text); font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .viewer-top .icon-btn:active { background: rgba(255,255,255,0.1); }
+  .viewer-title { flex: 1; text-align: center; font-size: 14px; color: var(--text2); }
+  .viewer-img-wrap { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  .viewer-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform .1s; touch-action: none; }
+  .viewer-bottom { display: flex; align-items: center; justify-content: space-around; padding: 12px 8px 24px; }
+  .viewer-bottom .icon-btn { width: 52px; height: 52px; border-radius: 50%; border: none; background: transparent; color: var(--text); font-size: 24px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .viewer-bottom .icon-btn span { font-size: 10px; color: var(--text2); }
+  .viewer-bottom .icon-btn:active { background: rgba(255,255,255,0.08); }
+  .viewer-bottom .icon-btn.active-fav { color: var(--red); }
+
+  /* SELECTION BAR */
+  .select-bar { position: fixed; top: 0; left: 0; right: 0; height: var(--top-h); background: var(--surface); z-index: 20; display: none; align-items: center; padding: 0 8px; gap: 8px; }
+  .select-bar.show { display: flex; }
+  .select-count { flex: 1; font-size: 16px; font-weight: 500; }
+  .select-actions { display: flex; gap: 4px; }
+  .sel-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; color: var(--text); font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .sel-btn:active { background: rgba(255,255,255,0.1); }
+
+  /* SEARCH OVERLAY */
+  #search-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: none; flex-direction: column; }
+  #search-overlay.open { display: flex; }
+  .search-header { display: flex; align-items: center; padding: 12px 16px; gap: 12px; border-bottom: 1px solid var(--border); }
+  .search-input-wrap { flex: 1; height: 40px; background: var(--surface2); border-radius: 24px; display: flex; align-items: center; padding: 0 14px; gap: 8px; }
+  .search-input-wrap input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-size: 15px; }
+  .search-cancel { color: var(--accent); font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .search-categories { display: flex; gap: 8px; padding: 16px; overflow-x: auto; }
+  .search-categories::-webkit-scrollbar { display: none; }
+  .search-cat { padding: 8px 16px; border-radius: 24px; background: var(--surface2); font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .search-cat.active { background: var(--accent2); color: #fff; }
+  .search-results { flex: 1; overflow-y: auto; padding: 0 16px 80px; }
+  .search-results::-webkit-scrollbar { display: none; }
+  .no-results { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; gap: 12px; color: var(--text2); font-size: 14px; }
+
+  /* ALBUMS TAB */
+  .albums-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 16px; }
+  .album-card { background: var(--surface2); border-radius: var(--radius); overflow: hidden; cursor: pointer; }
+  .album-cover { aspect-ratio: 1; background: var(--surface); overflow: hidden; }
+  .album-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .album-info { padding: 10px 12px; }
+  .album-name { font-size: 14px; font-weight: 500; }
+  .album-count { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .create-album-btn { margin: 0 16px 16px; height: 44px; border-radius: var(--radius-sm); border: 1.5px dashed var(--border); background: transparent; color: var(--accent); font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 32px); }
+
+  /* MEMORIES / LIBRARY TAB */
+  .memories-wrap { padding: 16px; }
+  .memory-card { background: var(--surface2); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; cursor: pointer; }
+  .memory-header { padding: 14px 16px 10px; }
+  .memory-title { font-size: 16px; font-weight: 600; }
+  .memory-sub { font-size: 13px; color: var(--text2); margin-top: 2px; }
+  .memory-strip { display: flex; gap: 2px; height: 90px; overflow: hidden; }
+  .memory-strip img { flex: 1; min-width: 0; object-fit: cover; }
+  .memory-strip img:first-child { border-radius: 0; }
+
+  /* LIBRARY */
+  .library-section { padding: 16px; }
+  .library-section h3 { font-size: 12px; font-weight: 600; color: var(--text2); letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 12px; }
+  .library-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; cursor: pointer; border-bottom: 1px solid var(--border); }
+  .library-icon { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--surface2); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .library-info { flex: 1; }
+  .library-name { font-size: 15px; }
+  .library-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .library-arrow { color: var(--text3); font-size: 18px; }
+
+  /* INFO SHEET */
+  #info-sheet { position: fixed; inset: 0; z-index: 200; display: none; }
+  #info-sheet.open { display: block; }
+  .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,0.5); }
+  .sheet-body { position: absolute; bottom: 0; left: 0; right: 0; background: var(--surface); border-radius: 20px 20px 0 0; padding: 16px 20px 40px; max-height: 70vh; overflow-y: auto; }
+  .sheet-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 16px; }
+  .sheet-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+  .info-row { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }
+  .info-icon { font-size: 20px; color: var(--text2); width: 28px; text-align: center; flex-shrink: 0; margin-top: 1px; }
+  .info-data { flex: 1; }
+  .info-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 3px; }
+  .info-value { font-size: 14px; }
+
+  /* TOAST */
+  #toast { position: fixed; bottom: calc(var(--nav-h) + 16px); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface2); color: var(--text); font-size: 13px; padding: 10px 18px; border-radius: 24px; opacity: 0; transition: all .25s; pointer-events: none; z-index: 300; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* SHARE SHEET */
+  #share-sheet { position: fixed; inset: 0; z-index: 200; display: none; }
+  #share-sheet.open { display: block; }
+  .share-body { position: absolute; bottom: 0; left: 0; right: 0; background: var(--surface); border-radius: 20px 20px 0 0; padding: 16px 20px 40px; }
+  .share-icons { display: flex; gap: 16px; overflow-x: auto; padding: 12px 0; }
+  .share-icons::-webkit-scrollbar { display: none; }
+  .share-app { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; flex-shrink: 0; }
+  .share-app-icon { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .share-app-name { font-size: 11px; color: var(--text2); }
+
+  /* DELETE CONFIRM */
+  #confirm-modal { position: fixed; inset: 0; z-index: 300; display: none; background: rgba(0,0,0,0.6); align-items: flex-end; }
+  #confirm-modal.open { display: flex; }
+  .confirm-body { background: var(--surface); border-radius: 20px 20px 0 0; padding: 20px; width: 100%; }
+  .confirm-title { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .confirm-msg { font-size: 14px; color: var(--text2); margin-bottom: 24px; }
+  .confirm-actions { display: flex; gap: 10px; }
+  .confirm-btn { flex: 1; height: 48px; border-radius: var(--radius-sm); border: none; font-size: 15px; cursor: pointer; }
+  .confirm-btn.cancel { background: var(--surface2); color: var(--text); }
+  .confirm-btn.danger { background: var(--red); color: #1a0000; font-weight: 600; }
+
+  /* EDIT SCREEN */
+  #edit-screen { position: fixed; inset: 0; background: #000; z-index: 150; display: none; flex-direction: column; }
+  #edit-screen.open { display: flex; }
+  .edit-top { display: flex; align-items: center; padding: 12px 8px; }
+  .edit-close { width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: var(--text); font-size: 22px; cursor: pointer; }
+  .edit-title { flex: 1; text-align: center; font-size: 15px; font-weight: 500; }
+  .edit-save { padding: 8px 20px; border-radius: 24px; border: none; background: var(--accent2); color: #fff; font-size: 14px; cursor: pointer; }
+  .edit-canvas-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .edit-canvas-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; transition: filter .2s; }
+  .edit-tools { display: flex; gap: 0; overflow-x: auto; padding: 8px 16px; background: var(--surface); border-top: 1px solid var(--border); }
+  .edit-tools::-webkit-scrollbar { display: none; }
+  .edit-tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 16px; cursor: pointer; border-radius: var(--radius-sm); flex-shrink: 0; }
+  .edit-tool.active { background: rgba(138,180,248,0.15); }
+  .edit-tool-icon { font-size: 22px; }
+  .edit-tool-name { font-size: 11px; color: var(--text2); }
+  .edit-slider-wrap { padding: 12px 24px 8px; }
+  .edit-slider-wrap input[type=range] { width: 100%; -webkit-appearance: none; height: 3px; border-radius: 2px; background: var(--surface2); outline: none; }
+  .edit-slider-wrap input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; }
+
+  /* FAB */
+  .fab { position: fixed; bottom: calc(var(--nav-h) + 16px); right: 20px; width: 56px; height: 56px; border-radius: 16px; background: var(--accent2); border: none; color: #fff; font-size: 26px; cursor: pointer; display: none; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(66,133,244,0.4); z-index: 10; }
+  .fab.show { display: flex; }
+
+  /* scroll to top */
+  .scroll-top-btn { position: fixed; bottom: calc(var(--nav-h) + 80px); right: 20px; width: 42px; height: 42px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-size: 20px; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 10; }
+  .scroll-top-btn.show { display: flex; }
+
+  /* Animations */
+  @keyframes fadeIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+  .fade-in { animation: fadeIn .2s ease; }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .slide-up { animation: slideUp .25s ease; }
+
+  /* Pinch zoom hint */
+  .zoom-indicator { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.7); color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 150; }
+  .zoom-indicator.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- LOCK SCREEN -->
+<div id="lock-screen">
+  <div class="lock-logo">📷</div>
+  <div class="lock-title">Minha Galeria</div>
+  <div class="lock-sub">Digite seu PIN para entrar</div>
+  <div class="pin-dots" id="pin-dots">
+    <div class="pin-dot" id="d0"></div>
+    <div class="pin-dot" id="d1"></div>
+    <div class="pin-dot" id="d2"></div>
+    <div class="pin-dot" id="d3"></div>
+  </div>
+  <div class="pin-error" id="pin-error"></div>
+  <div class="keypad" id="keypad">
+    <button class="key" data-k="1"><span>1</span></button>
+    <button class="key" data-k="2"><span>2</span><span class="key-sub">ABC</span></button>
+    <button class="key" data-k="3"><span>3</span><span class="key-sub">DEF</span></button>
+    <button class="key" data-k="4"><span>4</span><span class="key-sub">GHI</span></button>
+    <button class="key" data-k="5"><span>5</span><span class="key-sub">JKL</span></button>
+    <button class="key" data-k="6"><span>6</span><span class="key-sub">MNO</span></button>
+    <button class="key" data-k="7"><span>7</span><span class="key-sub">PQRS</span></button>
+    <button class="key" data-k="8"><span>8</span><span class="key-sub">TUV</span></button>
+    <button class="key" data-k="9"><span>9</span><span class="key-sub">WXYZ</span></button>
+    <button class="key" data-k=""></button>
+    <button class="key" data-k="0"><span>0</span></button>
+    <button class="key key-del" data-k="del">⌫</button>
+  </div>
+  <div class="hint">PIN: 1234</div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <!-- TOPBAR -->
+  <div class="topbar" id="topbar">
+    <div class="topbar-search" onclick="openSearch()">
+      <span>🔍</span>
+      <span>Pesquisar suas fotos</span>
+    </div>
+    <div class="avatar">Y</div>
+  </div>
+
+  <!-- SELECTION BAR -->
+  <div class="select-bar" id="select-bar">
+    <button class="sel-btn" onclick="clearSelection()">✕</button>
+    <div class="select-count" id="select-count">0 selecionados</div>
+    <div class="select-actions">
+      <button class="sel-btn" onclick="shareSelected()" title="Compartilhar">⬆</button>
+      <button class="sel-btn" onclick="favSelected()" title="Favoritar">♡</button>
+      <button class="sel-btn" onclick="deleteSelected()" title="Excluir">🗑</button>
+      <button class="sel-btn" onclick="moreSelected()" title="Mais">⋯</button>
+    </div>
+  </div>
+
+  <!-- CONTENT AREA -->
+  <div class="content" id="content">
+
+    <!-- PHOTOS TAB -->
+    <div class="tab-panel active" id="tab-photos">
+      <div id="photos-container"></div>
+    </div>
+
+    <!-- SEARCH TAB -->
+    <div class="tab-panel" id="tab-search">
+      <div style="padding:16px">
+        <div style="font-size:20px;font-weight:600;margin-bottom:16px">Pesquisar</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px" id="search-cats-grid"></div>
+      </div>
+    </div>
+
+    <!-- MEMORIES TAB -->
+    <div class="tab-panel" id="tab-memories">
+      <div class="memories-wrap" id="memories-container"></div>
+    </div>
+
+    <!-- ALBUMS TAB -->
+    <div class="tab-panel" id="tab-albums">
+      <button class="create-album-btn" onclick="createAlbum()">
+        <span>➕</span> Criar álbum
+      </button>
+      <div class="albums-grid" id="albums-grid"></div>
+    </div>
+
+    <!-- LIBRARY TAB -->
+    <div class="tab-panel" id="tab-library">
+      <div class="library-section">
+        <h3>Organizações</h3>
+        <div class="library-row" onclick="openFavorites()">
+          <div class="library-icon">❤️</div>
+          <div class="library-info">
+            <div class="library-name">Favoritos</div>
+            <div class="library-sub" id="fav-count-label">0 itens</div>
+          </div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="openTrash()">
+          <div class="library-icon">🗑️</div>
+          <div class="library-info">
+            <div class="library-name">Lixeira</div>
+            <div class="library-sub" id="trash-count-label">0 itens</div>
+          </div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="openArchive()">
+          <div class="library-icon">📦</div>
+          <div class="library-info">
+            <div class="library-name">Arquivo</div>
+            <div class="library-sub" id="archive-count-label">0 itens</div>
+          </div>
+          <div class="library-arrow">›</div>
+        </div>
+      </div>
+      <div class="library-section">
+        <h3>Categorias</h3>
+        <div class="library-row" onclick="showCategoryFilter('selfie')">
+          <div class="library-icon">🤳</div>
+          <div class="library-info"><div class="library-name">Selfies</div></div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="showCategoryFilter('people')">
+          <div class="library-icon">👥</div>
+          <div class="library-info"><div class="library-name">Pessoas</div></div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="showCategoryFilter('landscape')">
+          <div class="library-icon">🌅</div>
+          <div class="library-info"><div class="library-name">Paisagens</div></div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="showCategoryFilter('video')">
+          <div class="library-icon">🎬</div>
+          <div class="library-info"><div class="library-name">Vídeos</div></div>
+          <div class="library-arrow">›</div>
+        </div>
+        <div class="library-row" onclick="showCategoryFilter('food')">
+          <div class="library-icon">🍕</div>
+          <div class="library-info"><div class="library-name">Comidas</div></div>
+          <div class="library-arrow">›</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end content -->
+
+  <!-- BOTTOM NAV -->
+  <div class="bottom-nav">
+    <div class="nav-item active" id="nav-photos" onclick="switchTab('photos')">
+      <div class="nav-icon">🖼️</div>
+      <div class="nav-label">Fotos</div>
+    </div>
+    <div class="nav-item" id="nav-search" onclick="switchTab('search')">
+      <div class="nav-icon">🔍</div>
+      <div class="nav-label">Pesquisar</div>
+    </div>
+    <div class="nav-item" id="nav-memories" onclick="switchTab('memories')">
+      <div class="nav-icon">⭐</div>
+      <div class="nav-label">Memórias</div>
+    </div>
+    <div class="nav-item" id="nav-albums" onclick="switchTab('albums')">
+      <div class="nav-icon">📁</div>
+      <div class="nav-label">Álbuns</div>
+    </div>
+    <div class="nav-item" id="nav-library" onclick="switchTab('library')">
+      <div class="nav-icon">📚</div>
+      <div class="nav-label">Biblioteca</div>
+    </div>
+  </div>
+
+</div><!-- end app -->
+
+<!-- PHOTO VIEWER -->
+<div id="viewer">
+  <div class="viewer-top">
+    <button class="icon-btn" onclick="closeViewer()">←</button>
+    <div class="viewer-title" id="viewer-date"></div>
+    <button class="icon-btn" onclick="openShare()">⬆</button>
+    <button class="icon-btn" onclick="openMoreViewer()">⋯</button>
+  </div>
+  <div class="viewer-img-wrap" id="viewer-img-wrap">
+    <img id="viewer-img" src="" alt="" draggable="false">
+  </div>
+  <div class="viewer-bottom">
+    <button class="icon-btn" id="fav-btn" onclick="toggleFav()">
+      <span id="fav-icon">♡</span>
+      <span>Favorito</span>
+    </button>
+    <button class="icon-btn" onclick="openEdit()">
+      ✏️
+      <span>Editar</span>
+    </button>
+    <button class="icon-btn" onclick="openInfo()">
+      ℹ️
+      <span>Info</span>
+    </button>
+    <button class="icon-btn" onclick="addToAlbum()">
+      📁
+      <span>Álbum</span>
+    </button>
+    <button class="icon-btn" onclick="confirmDelete([currentPhoto])">
+      🗑️
+      <span>Excluir</span>
+    </button>
+  </div>
+</div>
+
+<!-- SEARCH OVERLAY -->
+<div id="search-overlay">
+  <div class="search-header">
+    <div class="search-input-wrap">
+      <span>🔍</span>
+      <input type="text" id="search-input" placeholder="Pesquisar fotos..." oninput="doSearch()">
+      <span id="search-clear" onclick="clearSearch()" style="cursor:pointer;color:var(--text3);display:none">✕</span>
+    </div>
+    <div class="search-cancel" onclick="closeSearch()">Cancelar</div>
+  </div>
+  <div class="search-categories">
+    <div class="search-cat active" onclick="setSearchCat(this,'all')">Tudo</div>
+    <div class="search-cat" onclick="setSearchCat(this,'selfie')">Selfies</div>
+    <div class="search-cat" onclick="setSearchCat(this,'landscape')">Paisagens</div>
+    <div class="search-cat" onclick="setSearchCat(this,'people')">Pessoas</div>
+    <div class="search-cat" onclick="setSearchCat(this,'food')">Comidas</div>
+    <div class="search-cat" onclick="setSearchCat(this,'video')">Vídeos</div>
+    <div class="search-cat" onclick="setSearchCat(this,'fav')">Favoritos</div>
+  </div>
+  <div class="search-results" id="search-results"></div>
+</div>
+
+<!-- INFO SHEET -->
+<div id="info-sheet">
+  <div class="sheet-bg" onclick="closeInfo()"></div>
+  <div class="sheet-body slide-up">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">Informações</div>
+    <div id="info-content"></div>
+  </div>
+</div>
+
+<!-- SHARE SHEET -->
+<div id="share-sheet">
+  <div class="sheet-bg" onclick="closeShare()"></div>
+  <div class="share-body slide-up">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">Compartilhar</div>
+    <div class="share-icons">
+      <div class="share-app" onclick="shareVia('WhatsApp')">
+        <div class="share-app-icon" style="background:#25d366">💬</div>
+        <div class="share-app-name">WhatsApp</div>
+      </div>
+      <div class="share-app" onclick="shareVia('Instagram')">
+        <div class="share-app-icon" style="background:linear-gradient(135deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)">📷</div>
+        <div class="share-app-name">Instagram</div>
+      </div>
+      <div class="share-app" onclick="shareVia('Mensagem')">
+        <div class="share-app-icon" style="background:#4285f4">✉️</div>
+        <div class="share-app-name">Mensagem</div>
+      </div>
+      <div class="share-app" onclick="shareVia('Link')">
+        <div class="share-app-icon" style="background:var(--surface2)">🔗</div>
+        <div class="share-app-name">Copiar link</div>
+      </div>
+      <div class="share-app" onclick="shareVia('Download')">
+        <div class="share-app-icon" style="background:var(--surface2)">⬇️</div>
+        <div class="share-app-name">Download</div>
+      </div>
+      <div class="share-app" onclick="shareVia('Drive')">
+        <div class="share-app-icon" style="background:#fff">📂</div>
+        <div class="share-app-name">Drive</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE CONFIRM -->
+<div id="confirm-modal">
+  <div class="confirm-body slide-up">
+    <div class="confirm-title">Mover para lixeira?</div>
+    <div class="confirm-msg" id="confirm-msg">Este item ficará na lixeira por 30 dias antes de ser excluído permanentemente.</div>
+    <div class="confirm-actions">
+      <button class="confirm-btn cancel" onclick="closeConfirm()">Cancelar</button>
+      <button class="confirm-btn danger" onclick="doDelete()">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT SCREEN -->
+<div id="edit-screen">
+  <div class="edit-top">
+    <button class="edit-close" onclick="closeEdit()">✕</button>
+    <div class="edit-title">Editar</div>
+    <button class="edit-save" onclick="saveEdit()">Salvar</button>
+  </div>
+  <div class="edit-canvas-wrap">
+    <img id="edit-img" src="" alt="" style="max-width:100%;max-height:100%">
+  </div>
+  <div style="padding:8px 24px">
+    <input type="range" id="edit-slider" min="-100" max="100" value="0" oninput="applyFilter()">
+  </div>
+  <div class="edit-tools" id="edit-tools">
+    <div class="edit-tool active" onclick="setEditTool(this,'brightness')">
+      <div class="edit-tool-icon">☀️</div>
+      <div class="edit-tool-name">Brilho</div>
+    </div>
+    <div class="edit-tool" onclick="setEditTool(this,'contrast')">
+      <div class="edit-tool-icon">◑</div>
+      <div class="edit-tool-name">Contraste</div>
+    </div>
+    <div class="edit-tool" onclick="setEditTool(this,'saturate')">
+      <div class="edit-tool-icon">🎨</div>
+      <div class="edit-tool-name">Saturação</div>
+    </div>
+    <div class="edit-tool" onclick="setEditTool(this,'blur')">
+      <div class="edit-tool-icon">💨</div>
+      <div class="edit-tool-name">Desfoque</div>
+    </div>
+    <div class="edit-tool" onclick="setEditTool(this,'sepia')">
+      <div class="edit-tool-icon">🟤</div>
+      <div class="edit-tool-name">Sépia</div>
+    </div>
+    <div class="edit-tool" onclick="setEditTool(this,'grayscale')">
+      <div class="edit-tool-icon">⬛</div>
+      <div class="edit-tool-name">P&B</div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- ZOOM INDICATOR -->
+<div class="zoom-indicator" id="zoom-indicator"></div>
+
+<script>
+// ========= DATA =========
+const COLORS = ['#4285f4','#ea4335','#fbbc04','#34a853','#ff6d00','#46bdc6','#7c4dff','#e91e63'];
+
+// Generate photo data using picsum
+const photos = [];
+const cats = ['selfie','landscape','people','food','video','landscape','selfie','people','food','landscape'];
+const camModels = ['Pixel 8 Pro','iPhone 15','Galaxy S24','OnePlus 12'];
+const lenses = ['f/1.8 · 4.4mm · ISO 100','f/2.2 · 6mm · ISO 200','f/1.9 · 5mm · ISO 400'];
+const descs = ['Memória especial','Dia perfeito','Momento único','Aventura incrível','Paisagem deslumbrante'];
+
+for(let i=0;i<60;i++){
+  const d = new Date(2025,11,1);
+  d.setDate(d.getDate() - Math.floor(i/3));
+  photos.push({
+    id: i,
+    src: `https://picsum.photos/seed/${i+10}/400/400`,
+    thumb: `https://picsum.photos/seed/${i+10}/200/200`,
+    date: new Date(d),
+    cat: cats[i%cats.length],
+    isVideo: i%7===0,
+    isFav: i%11===0,
+    isArchived: false,
+    isDeleted: false,
+    tags: [cats[i%cats.length], descs[i%descs.length]],
+    size: `${(Math.random()*8+1).toFixed(1)} MB`,
+    resolution: `${Math.floor(Math.random()*2000+2000)} × ${Math.floor(Math.random()*1500+1500)}`,
+    device: camModels[i%camModels.length],
+    lens: lenses[i%lenses.length],
+    location: i%3===0 ? 'São Paulo, Brasil' : i%3===1 ? 'Rio de Janeiro, Brasil' : null,
+    editFilters: {}
+  });
+}
+
+const albums = [
+  {id:1, name:'Viagem SP', photos:[0,1,2,5,8], cover:0},
+  {id:2, name:'Família', photos:[3,6,9,12,15], cover:3},
+  {id:3, name:'Natureza', photos:[4,7,10,13,16], cover:4},
+  {id:4, name:'Comida', photos:[2,11,14,17,20], cover:2},
+];
+
+let currentPhoto = null;
+let selectedPhotos = new Set();
+let selectMode = false;
+let currentTab = 'photos';
+let searchCat = 'all';
+let currentEditTool = 'brightness';
+let editValues = {brightness:0,contrast:0,saturate:0,blur:0,sepia:0,grayscale:0};
+let pinBuffer = '';
+const CORRECT_PIN = '1234';
+let pendingDelete = [];
+let viewerZoom = 1;
+let viewerStartDist = 0;
+
+// ========= PIN / LOCK =========
+document.getElementById('keypad').addEventListener('click', e => {
+  const k = e.target.closest('.key');
+  if(!k) return;
+  const v = k.dataset.k;
+  if(v==='') return;
+  if(v==='del') { pinBuffer=pinBuffer.slice(0,-1); updateDots(); return; }
+  if(pinBuffer.length>=4) return;
+  pinBuffer+=v;
+  updateDots();
+  if(pinBuffer.length===4) checkPin();
+});
+
+function updateDots(){
+  for(let i=0;i<4;i++){
+    const d=document.getElementById('d'+i);
+    d.classList.toggle('filled',i<pinBuffer.length);
+    d.classList.remove('error');
+  }
+}
+
+function checkPin(){
+  if(pinBuffer===CORRECT_PIN){
+    document.getElementById('lock-screen').style.opacity='0';
+    document.getElementById('lock-screen').style.transition='opacity .3s';
+    setTimeout(()=>{
+      document.getElementById('lock-screen').style.display='none';
+      document.getElementById('app').classList.add('visible');
+      initApp();
+    },300);
+  } else {
+    document.getElementById('pin-error').textContent='PIN incorreto. Tente novamente.';
+    for(let i=0;i<4;i++) document.getElementById('d'+i).classList.add('error');
+    setTimeout(()=>{ pinBuffer=''; updateDots(); document.getElementById('pin-error').textContent=''; },600);
+  }
+}
+
+// ========= INIT =========
+function initApp(){
+  renderPhotos();
+  renderAlbums();
+  renderMemories();
+  renderSearchCats();
+  updateLibraryCounts();
+}
+
+function getActivePhotos(){
+  return photos.filter(p=>!p.isDeleted&&!p.isArchived);
+}
+
+function groupByDate(arr){
+  const groups={};
+  arr.forEach(p=>{
+    const key=formatDate(p.date);
+    if(!groups[key]) groups[key]=[];
+    groups[key].push(p);
+  });
+  return groups;
+}
+
+function formatDate(d){
+  const now=new Date();
+  const diff=Math.floor((now-d)/86400000);
+  if(diff===0) return 'Hoje';
+  if(diff===1) return 'Ontem';
+  return d.toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
+}
+
+function renderPhotos(filter){
+  const container=document.getElementById('photos-container');
+  container.innerHTML='';
+  let arr=getActivePhotos();
+  if(filter) arr=arr.filter(p=>p.cat===filter||filter==='fav'&&p.isFav);
+  const groups=groupByDate(arr);
+  Object.keys(groups).forEach(date=>{
+    const g=document.createElement('div');
+    g.className='date-group';
+    const label=document.createElement('div');
+    label.className='date-label';
+    label.textContent=date;
+    g.appendChild(label);
+    const grid=document.createElement('div');
+    grid.className='photo-grid'+(selectMode?' select-mode':'');
+    grid.id='grid-'+date;
+    groups[date].forEach((p,idx)=>{
+      grid.appendChild(makeThumb(p,idx));
+    });
+    g.appendChild(grid);
+    container.appendChild(g);
+  });
+}
+
+function makeThumb(p,idx){
+  const div=document.createElement('div');
+  div.className='photo-thumb fade-in'+(p.id in Array.from(selectedPhotos)?' selected':'');
+  if(selectedPhotos.has(p.id)) div.classList.add('selected');
+  if(idx===0&&Math.random()>0.6) div.classList.add('wide');
+  div.dataset.id=p.id;
+  const img=document.createElement('img');
+  img.src=p.thumb;
+  img.alt='';
+  img.loading='lazy';
+  div.appendChild(img);
+  const circ=document.createElement('div');
+  circ.className='select-circle';
+  div.appendChild(circ);
+  if(p.isVideo){
+    const badge=document.createElement('div');
+    badge.className='video-badge';
+    badge.textContent='▶ 0:30';
+    div.appendChild(badge);
+  }
+  if(p.isFav){
+    const fav=document.createElement('div');
+    fav.className='fav-badge';
+    fav.textContent='❤️';
+    div.appendChild(fav);
+  }
+  div.addEventListener('click',()=>handleThumbClick(p));
+  div.addEventListener('contextmenu',e=>{e.preventDefault();startSelectMode(p);});
+  let pressTimer;
+  div.addEventListener('touchstart',()=>{ pressTimer=setTimeout(()=>startSelectMode(p),500); },{passive:true});
+  div.addEventListener('touchend',()=>clearTimeout(pressTimer));
+  return div;
+}
+
+function handleThumbClick(p){
+  if(selectMode){
+    toggleSelect(p.id);
+  } else {
+    openViewer(p);
+  }
+}
+
+function startSelectMode(p){
+  if(!selectMode){
+    selectMode=true;
+    showToast('Toque para selecionar');
+  }
+  toggleSelect(p.id);
+}
+
+function toggleSelect(id){
+  if(selectedPhotos.has(id)) selectedPhotos.delete(id);
+  else selectedPhotos.add(id);
+  updateSelectBar();
+  renderPhotos();
+}
+
+function updateSelectBar(){
+  const bar=document.getElementById('select-bar');
+  if(selectMode&&selectedPhotos.size>0){
+    bar.classList.add('show');
+    document.getElementById('select-count').textContent=`${selectedPhotos.size} selecionado${selectedPhotos.size>1?'s':''}`;
+  } else if(selectedPhotos.size===0){
+    bar.classList.remove('show');
+    selectMode=false;
+  }
+}
+
+function clearSelection(){
+  selectedPhotos.clear();
+  selectMode=false;
+  document.getElementById('select-bar').classList.remove('show');
+  renderPhotos();
+}
+
+function favSelected(){
+  selectedPhotos.forEach(id=>{
+    const p=photos.find(x=>x.id===id);
+    if(p) p.isFav=!p.isFav;
+  });
+  showToast('Favoritos atualizados');
+  clearSelection();
+  renderPhotos();
+  updateLibraryCounts();
+}
+
+function deleteSelected(){
+  pendingDelete=Array.from(selectedPhotos);
+  document.getElementById('confirm-msg').textContent=`${pendingDelete.length} item${pendingDelete.length>1?'s':''} irá${pendingDelete.length>1?'ão':''} para a lixeira por 30 dias.`;
+  document.getElementById('confirm-modal').classList.add('open');
+}
+
+function shareSelected(){
+  openShare();
+}
+
+function moreSelected(){
+  showToast('Mais opções em breve');
+}
+
+// ========= VIEWER =========
+function openViewer(p){
+  currentPhoto=p;
+  document.getElementById('viewer-img').src=p.src;
+  document.getElementById('viewer-date').textContent=p.date.toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
+  updateFavBtn(p);
+  document.getElementById('viewer').classList.add('open');
+  viewerZoom=1;
+  document.getElementById('viewer-img').style.transform='scale(1)';
+  setupViewerSwipe();
+  setupPinchZoom();
+}
+
+function closeViewer(){
+  document.getElementById('viewer').classList.remove('open');
+  currentPhoto=null;
+}
+
+function updateFavBtn(p){
+  const btn=document.getElementById('fav-btn');
+  const icon=document.getElementById('fav-icon');
+  if(p.isFav){
+    icon.textContent='❤️';
+    btn.classList.add('active-fav');
+  } else {
+    icon.textContent='♡';
+    btn.classList.remove('active-fav');
+  }
+}
+
+function toggleFav(){
+  if(!currentPhoto) return;
+  currentPhoto.isFav=!currentPhoto.isFav;
+  updateFavBtn(currentPhoto);
+  showToast(currentPhoto.isFav?'Adicionado aos favoritos':'Removido dos favoritos');
+  updateLibraryCounts();
+  renderPhotos();
+}
+
+function setupViewerSwipe(){
+  const wrap=document.getElementById('viewer-img-wrap');
+  let startX=0, startY=0;
+  wrap.addEventListener('touchstart',e=>{
+    if(e.touches.length===1){ startX=e.touches[0].clientX; startY=e.touches[0].clientY; }
+  },{passive:true});
+  wrap.addEventListener('touchend',e=>{
+    const dx=e.changedTouches[0].clientX-startX;
+    const dy=e.changedTouches[0].clientY-startY;
+    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)){
+      const active=getActivePhotos();
+      const idx=active.findIndex(p=>p.id===currentPhoto.id);
+      if(dx<0&&idx<active.length-1) openViewer(active[idx+1]);
+      else if(dx>0&&idx>0) openViewer(active[idx-1]);
+    }
+    if(dy>80&&Math.abs(dy)>Math.abs(dx)) closeViewer();
+  },{passive:true});
+}
+
+function setupPinchZoom(){
+  const img=document.getElementById('viewer-img');
+  img.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      viewerStartDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    }
+  },{passive:true});
+  img.addEventListener('touchmove',e=>{
+    if(e.touches.length===2){
+      const dist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      viewerZoom=Math.min(4,Math.max(1,viewerZoom*(dist/viewerStartDist)));
+      img.style.transform=`scale(${viewerZoom})`;
+      viewerStartDist=dist;
+      const zi=document.getElementById('zoom-indicator');
+      zi.textContent=`${Math.round(viewerZoom*100)}%`;
+      zi.classList.add('show');
+      clearTimeout(zi._t);
+      zi._t=setTimeout(()=>zi.classList.remove('show'),800);
+    }
+  },{passive:true});
+}
+
+// ========= SEARCH =========
+function openSearch(){
+  document.getElementById('search-overlay').classList.add('open');
+  setTimeout(()=>document.getElementById('search-input').focus(),100);
+}
+
+function closeSearch(){
+  document.getElementById('search-overlay').classList.remove('open');
+  document.getElementById('search-input').value='';
+  document.getElementById('search-clear').style.display='none';
+}
+
+function setSearchCat(el,cat){
+  searchCat=cat;
+  document.querySelectorAll('.search-categories .search-cat').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  doSearch();
+}
+
+function clearSearch(){
+  document.getElementById('search-input').value='';
+  document.getElementById('search-clear').style.display='none';
+  doSearch();
+}
+
+function doSearch(){
+  const q=document.getElementById('search-input').value.toLowerCase().trim();
+  document.getElementById('search-clear').style.display=q?'block':'none';
+  let results=getActivePhotos();
+  if(searchCat!=='all') results=results.filter(p=>p.cat===searchCat||(searchCat==='fav'&&p.isFav));
+  if(q) results=results.filter(p=>p.tags.some(t=>t.toLowerCase().includes(q))||p.cat.includes(q)||(p.location&&p.location.toLowerCase().includes(q)));
+  const container=document.getElementById('search-results');
+  if(!results.length){
+    container.innerHTML='<div class="no-results"><span style="font-size:48px">🔍</span><span>Nenhuma foto encontrada</span></div>';
+    return;
+  }
+  container.innerHTML='';
+  const grid=document.createElement('div');
+  grid.className='photo-grid';
+  results.forEach(p=>{ grid.appendChild(makeThumb(p,0)); });
+  container.appendChild(grid);
+}
+
+function renderSearchCats(){
+  const cats2=[
+    {icon:'📅',label:'Recentes',cat:'recent'},
+    {icon:'🤳',label:'Selfies',cat:'selfie'},
+    {icon:'🌅',label:'Paisagens',cat:'landscape'},
+    {icon:'👥',label:'Pessoas',cat:'people'},
+    {icon:'🍕',label:'Comidas',cat:'food'},
+    {icon:'🎬',label:'Vídeos',cat:'video'},
+    {icon:'❤️',label:'Favoritos',cat:'fav'},
+    {icon:'📍',label:'Locais',cat:'location'},
+  ];
+  const grid=document.getElementById('search-cats-grid');
+  grid.innerHTML='';
+  cats2.forEach(c=>{
+    const div=document.createElement('div');
+    div.style.cssText='background:var(--surface2);border-radius:12px;padding:16px;cursor:pointer;display:flex;align-items:center;gap:12px';
+    div.innerHTML=`<span style="font-size:28px">${c.icon}</span><span style="font-size:14px;font-weight:500">${c.label}</span>`;
+    div.onclick=()=>{ openSearch(); setSearchCat({classList:{add(){},remove(){}},dataset:{}},c.cat); };
+    grid.appendChild(div);
+  });
+}
+
+// ========= ALBUMS =========
+function renderAlbums(){
+  const grid=document.getElementById('albums-grid');
+  grid.innerHTML='';
+  albums.forEach(a=>{
+    const card=document.createElement('div');
+    card.className='album-card';
+    const coverPhoto=photos.find(p=>p.id===a.cover);
+    card.innerHTML=`
+      <div class="album-cover">
+        <img src="${coverPhoto?coverPhoto.thumb:''}" alt="" style="width:100%;height:100%;object-fit:cover">
+      </div>
+      <div class="album-info">
+        <div class="album-name">${a.name}</div>
+        <div class="album-count">${a.photos.length} fotos</div>
+      </div>`;
+    card.onclick=()=>openAlbum(a);
+    grid.appendChild(card);
+  });
+}
+
+function openAlbum(a){
+  showToast(`Abrindo: ${a.name}`);
+}
+
+function createAlbum(){
+  const name=prompt('Nome do álbum:');
+  if(name){
+    albums.push({id:Date.now(),name,photos:[],cover:0});
+    renderAlbums();
+    showToast('Álbum criado!');
+  }
+}
+
+function addToAlbum(){
+  if(!currentPhoto) return;
+  const names=albums.map(a=>a.name).join('\n');
+  showToast('Selecione um álbum na lista');
+}
+
+// ========= MEMORIES =========
+function renderMemories(){
+  const container=document.getElementById('memories-container');
+  const memories=[
+    {title:'1 ano atrás',sub:'Dezembro 2024',ids:[0,1,2,3,4]},
+    {title:'Melhores momentos',sub:'Novembro 2025',ids:[5,6,7,8,9]},
+    {title:'Viagem inesquecível',sub:'Outubro 2025',ids:[10,11,12,13,14]},
+  ];
+  container.innerHTML='<div style="font-size:20px;font-weight:600;margin-bottom:16px">Memórias</div>';
+  memories.forEach(m=>{
+    const card=document.createElement('div');
+    card.className='memory-card';
+    const strip=m.ids.slice(0,4).map(id=>{
+      const p=photos.find(x=>x.id===id);
+      return p?`<img src="${p.thumb}" alt="">`:''
+    }).join('');
+    card.innerHTML=`
+      <div class="memory-header">
+        <div class="memory-title">${m.title}</div>
+        <div class="memory-sub">${m.sub}</div>
+      </div>
+      <div class="memory-strip">${strip}</div>`;
+    card.onclick=()=>showToast('Abrindo memória...');
+    container.appendChild(card);
+  });
+}
+
+// ========= LIBRARY =========
+function updateLibraryCounts(){
+  document.getElementById('fav-count-label').textContent=`${photos.filter(p=>p.isFav&&!p.isDeleted).length} itens`;
+  document.getElementById('trash-count-label').textContent=`${photos.filter(p=>p.isDeleted).length} itens`;
+  document.getElementById('archive-count-label').textContent=`${photos.filter(p=>p.isArchived).length} itens`;
+}
+
+function openFavorites(){
+  switchTab('photos');
+  renderPhotos('fav');
+  showToast('Exibindo favoritos');
+}
+
+function openTrash(){
+  showToast('Lixeira: '+photos.filter(p=>p.isDeleted).length+' itens');
+}
+
+function openArchive(){
+  showToast('Arquivo: '+photos.filter(p=>p.isArchived).length+' itens');
+}
+
+function showCategoryFilter(cat){
+  switchTab('photos');
+  renderPhotos(cat);
+  showToast('Filtrando: '+cat);
+}
+
+// ========= INFO =========
+function openInfo(){
+  if(!currentPhoto) return;
+  const p=currentPhoto;
+  document.getElementById('info-content').innerHTML=`
+    <div class="info-row">
+      <div class="info-icon">📅</div>
+      <div class="info-data">
+        <div class="info-label">Data</div>
+        <div class="info-value">${p.date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+        <div class="info-value" style="color:var(--text2);font-size:12px;margin-top:2px">${p.date.toLocaleTimeString('pt-BR')}</div>
+      </div>
+    </div>
+    <div class="info-row">
+      <div class="info-icon">📐</div>
+      <div class="info-data">
+        <div class="info-label">Resolução</div>
+        <div class="info-value">${p.resolution}</div>
+      </div>
+    </div>
+    <div class="info-row">
+      <div class="info-icon">💾</div>
+      <div class="info-data">
+        <div class="info-label">Tamanho</div>
+        <div class="info-value">${p.size}</div>
+      </div>
+    </div>
+    <div class="info-row">
+      <div class="info-icon">📷</div>
+      <div class="info-data">
+        <div class="info-label">Dispositivo</div>
+        <div class="info-value">${p.device}</div>
+        <div class="info-value" style="color:var(--text2);font-size:12px;margin-top:2px">${p.lens}</div>
+      </div>
+    </div>
+    ${p.location?`<div class="info-row">
+      <div class="info-icon">📍</div>
+      <div class="info-data">
+        <div class="info-label">Local</div>
+        <div class="info-value">${p.location}</div>
+      </div>
+    </div>`:''}
+    <div class="info-row">
+      <div class="info-icon">🏷️</div>
+      <div class="info-data">
+        <div class="info-label">Tags</div>
+        <div class="info-value">${p.tags.join(', ')}</div>
+      </div>
+    </div>`;
+  document.getElementById('info-sheet').classList.add('open');
+}
+
+function closeInfo(){
+  document.getElementById('info-sheet').classList.remove('open');
+}
+
+// ========= SHARE =========
+function openShare(){
+  document.getElementById('share-sheet').classList.add('open');
+}
+
+function closeShare(){
+  document.getElementById('share-sheet').classList.remove('open');
+}
+
+function shareVia(app){
+  closeShare();
+  showToast(`Compartilhando via ${app}...`);
+}
+
+// ========= DELETE =========
+function confirmDelete(ids){
+  pendingDelete=ids;
+  document.getElementById('confirm-msg').textContent=ids.length>1?`${ids.length} itens irão para a lixeira por 30 dias.`:`Este item ficará na lixeira por 30 dias antes de ser excluído permanentemente.`;
+  document.getElementById('confirm-modal').classList.add('open');
+}
+
+function closeConfirm(){
+  document.getElementById('confirm-modal').classList.remove('open');
+  pendingDelete=[];
+}
+
+function doDelete(){
+  pendingDelete.forEach(id=>{
+    const p=photos.find(x=>x.id===id);
+    if(p) p.isDeleted=true;
+  });
+  closeConfirm();
+  if(document.getElementById('viewer').classList.contains('open')) closeViewer();
+  clearSelection();
+  renderPhotos();
+  updateLibraryCounts();
+  showToast('Movido para a lixeira');
+  pendingDelete=[];
+}
+
+// ========= EDIT =========
+function openEdit(){
+  if(!currentPhoto) return;
+  document.getElementById('edit-img').src=currentPhoto.src;
+  editValues={brightness:0,contrast:0,saturate:0,blur:0,sepia:0,grayscale:0};
+  currentEditTool='brightness';
+  document.getElementById('edit-slider').value=0;
+  applyFilter();
+  document.getElementById('edit-screen').classList.add('open');
+}
+
+function closeEdit(){
+  document.getElementById('edit-screen').classList.remove('open');
+}
+
+function saveEdit(){
+  closeEdit();
+  showToast('Edições salvas!');
+}
+
+function setEditTool(el,tool){
+  currentEditTool=tool;
+  document.querySelectorAll('.edit-tool').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('edit-slider').value=editValues[tool]||0;
+}
+
+function applyFilter(){
+  const v=parseInt(document.getElementById('edit-slider').value);
+  editValues[currentEditTool]=v;
+  const img=document.getElementById('edit-img');
+  const b=1+(editValues.brightness/100);
+  const c=1+(editValues.contrast/100);
+  const s=1+(editValues.saturate/100);
+  const bl=Math.max(0,editValues.blur/20);
+  const sep=Math.max(0,editValues.sepia/100);
+  const gr=Math.max(0,editValues.grayscale/100);
+  img.style.filter=`brightness(${b}) contrast(${c}) saturate(${s}) blur(${bl}px) sepia(${sep}) grayscale(${gr})`;
+}
+
+function openMoreViewer(){
+  const actions=['Arquivar','Definir como plano de fundo','Imprimir','Usar como ringtone','Ver duplicatas'];
+  showToast(actions[Math.floor(Math.random()*actions.length)]);
+}
+
+// ========= TAB SWITCHING =========
+function switchTab(tab){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  document.getElementById('nav-'+tab).classList.add('active');
+  currentTab=tab;
+  document.getElementById('content').scrollTop=0;
+}
+
+// ========= TOAST =========
+function showToast(msg,dur=2000){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer=setTimeout(()=>t.classList.remove('show'),dur);
+}
+
+// ========= SCROLL =========
+document.getElementById('content').addEventListener('scroll',function(){
+},{ passive:true });
+
+// ========= PWA: SERVICE WORKER =========
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js')
+      .then(reg=>console.log('SW registrado:',reg.scope))
+      .catch(err=>console.log('SW erro:',err));
+  });
+}
+
+// ========= PWA: INSTALL PROMPT =========
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();
+  deferredPrompt=e;
+  showInstallBanner();
+});
+window.addEventListener('appinstalled',()=>{
+  hideInstallBanner();
+  showToast('✅ App instalado com sucesso!');
+  deferredPrompt=null;
+});
+function showInstallBanner(){
+  const b=document.getElementById('install-banner');
+  if(b) b.style.display='flex';
+}
+function hideInstallBanner(){
+  const b=document.getElementById('install-banner');
+  if(b) b.style.display='none';
+}
+async function installPWA(){
+  if(!deferredPrompt){ showToast('Use o menu do navegador → "Adicionar à tela inicial"'); return; }
+  deferredPrompt.prompt();
+  const {outcome}=await deferredPrompt.userChoice;
+  if(outcome==='accepted') showToast('Instalando...');
+  deferredPrompt=null;
+  hideInstallBanner();
+}
+
+// ========= PWA: ONLINE/OFFLINE =========
+window.addEventListener('online',()=>showToast('🌐 Conexão restaurada'));
+window.addEventListener('offline',()=>showToast('📵 Modo offline — usando cache',3000));
+</script>
+
+<!-- PWA INSTALL BANNER -->
+<div id="install-banner" style="display:none;position:fixed;bottom:80px;left:12px;right:12px;background:#1a1a1a;border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:14px 16px;z-index:500;align-items:center;gap:12px;box-shadow:0 4px 24px rgba(0,0,0,0.5)">
+  <div style="font-size:32px;flex-shrink:0">📷</div>
+  <div style="flex:1">
+    <div style="font-size:14px;font-weight:600;color:#f0f0f0">Instalar Galeria</div>
+    <div style="font-size:12px;color:#9a9a9a;margin-top:2px">Adicionar à tela inicial</div>
+  </div>
+  <button onclick="hideInstallBanner()" style="background:transparent;border:none;color:#9a9a9a;font-size:20px;cursor:pointer;padding:4px">✕</button>
+  <button onclick="installPWA()" style="background:#4285f4;border:none;color:#fff;border-radius:20px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer">Instalar</button>
+</div>
+
+</body>
+</html>
